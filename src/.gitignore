@@ -1,0 +1,54 @@
+# Binaries
+/build/
+/dist/
+/netmon
+*.exe
+
+# Go
+vendor/
+go.sum
+
+# eBPF generated files
+pkg/ebpf/*_bpfel.go
+pkg/ebpf/*_bpfeb.go
+pkg/ebpf/*_bpfel.o
+pkg/ebpf/*_bpfeb.o
+
+# Build artifacts
+*.o
+*.so
+*.a
+
+# Test artifacts
+*.test
+*.out
+coverage.html
+coverage.out
+.coverage/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.temp
+*.log
+
+# Docker
+.dockerignore
+
+# Kubernetes
+*.kubeconfig
+
+# Local development
+.env
+.env.local
+config.local.yaml

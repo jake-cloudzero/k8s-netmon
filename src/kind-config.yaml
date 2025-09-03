@@ -1,0 +1,28 @@
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: netmon-test
+nodes:
+- role: control-plane
+  # Mount /sys/fs/bpf for BPF filesystem
+  extraMounts:
+  - hostPath: /sys/fs/bpf
+    containerPath: /sys/fs/bpf
+    propagation: Bidirectional
+  # Extra port mappings for Prometheus
+  extraPortMappings:
+  - containerPort: 30090
+    hostPort: 9090
+    protocol: TCP
+- role: worker
+  extraMounts:
+  - hostPath: /sys/fs/bpf
+    containerPath: /sys/fs/bpf
+    propagation: Bidirectional
+- role: worker
+  extraMounts:
+  - hostPath: /sys/fs/bpf
+    containerPath: /sys/fs/bpf
+    propagation: Bidirectional
+# Enable feature gates for better eBPF support
+featureGates:
+  "KubeletInUserNamespace": false

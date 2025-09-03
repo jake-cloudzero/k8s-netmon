@@ -1,0 +1,73 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: netmon-agent
+  namespace: netmon-system
+  labels:
+    app: netmon
+spec:
+  selector:
+    matchLabels:
+      app: netmon-agent
+  template:
+    metadata:
+      labels:
+        app: netmon-agent
+    spec:
+      hostNetwork: true
+      hostPID: true
+      serviceAccountName: netmon-agent
+      containers:
+      - name: netmon
+        image: localhost/netmon-kind:v2
+        imagePullPolicy: Never  # Important for KIND
+        # No args needed for demo
+        env:
+        - name: NODE_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: spec.nodeName
+        securityContext:
+          privileged: true
+          capabilities:
+            add:
+            - SYS_ADMIN
+            - NET_ADMIN
+            - SYS_RESOURCE
+            - IPC_LOCK
+        volumeMounts:
+        - name: config
+          mountPath: /etc/netmon
+        - name: bpffs
+          mountPath: /sys/fs/bpf
+          mountPropagation: Bidirectional
+        - name: cgroup
+          mountPath: /sys/fs/cgroup
+          readOnly: true
+        - name: debugfs
+          mountPath: /sys/kernel/debug
+        ports:
+        - containerPort: 9090
+          name: metrics
+          protocol: TCP
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 1000m
+            memory: 512Mi
+      volumes:
+      - name: config
+        configMap:
+          name: netmon-config
+      - name: bpffs
+        hostPath:
+          path: /sys/fs/bpf
+          type: DirectoryOrCreate
+      - name: cgroup
+        hostPath:
+          path: /sys/fs/cgroup
+      - name: debugfs
+        hostPath:
+          path: /sys/kernel/debug

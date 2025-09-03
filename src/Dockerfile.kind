@@ -1,0 +1,20 @@
+# KIND-compatible image with kernel headers
+FROM kindest/node:v1.27.3
+
+# Install kernel headers and dependencies
+RUN apt-get update && apt-get install -y \
+    linux-headers-$(uname -r) \
+    libbpf0 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy netmon binary and BPF objects
+COPY --from=netmon-build /usr/local/bin/netmon /usr/local/bin/netmon
+COPY --from=netmon-build /opt/netmon/bpf/*.o /opt/netmon/bpf/
+
+# Create directories
+RUN mkdir -p /etc/netmon /var/lib/netmon
+
+# Copy config
+COPY configs/default-config.yaml /etc/netmon/config.yaml
+
+ENTRYPOINT ["/usr/local/bin/netmon"]

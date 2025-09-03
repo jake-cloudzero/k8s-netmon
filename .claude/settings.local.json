@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "Bash(go mod:*)",
+      "Bash(go test:*)",
+      "Bash(chmod:*)",
+      "Bash(./scripts/quick-test.sh:*)",
+      "Bash(docker-compose up:*)",
+      "Bash(docker-compose:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

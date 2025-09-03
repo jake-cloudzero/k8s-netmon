@@ -1,0 +1,82 @@
+---
+# Traffic generator deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: traffic-generator
+  namespace: netmon-test
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: traffic-gen
+  template:
+    metadata:
+      labels:
+        app: traffic-gen
+    spec:
+      containers:
+      - name: generator
+        image: curlimages/curl:8.1.2
+        command: ["/bin/sh"]
+        args:
+        - -c
+        - |
+          echo "Starting traffic generation..."
+          while true; do
+            # Internal services
+            echo "Calling echo-server..."
+            curl -s http://echo-server.netmon-test.svc.cluster.local || true
+            
+            # Kubernetes API
+            echo "Calling Kubernetes API..."
+            curl -sk https://kubernetes.default.svc.cluster.local/api || true
+            
+            # DNS queries
+            echo "DNS lookups..."
+            nslookup google.com || true
+            nslookup kubernetes.default.svc.cluster.local || true
+            
+            # External sites
+            echo "External calls..."
+            curl -s https://www.google.com > /dev/null || true
+            curl -s https://api.github.com > /dev/null || true
+            curl -s http://example.com > /dev/null || true
+            
+            sleep 2
+          done
+---
+# Cross-namespace traffic
+apiVersion: v1
+kind: Service
+metadata:
+  name: cross-namespace-test
+  namespace: default
+spec:
+  type: ClusterIP
+  ports:
+  - port: 80
+    targetPort: 80
+  selector:
+    app: nginx
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nginx
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: nginx
+  template:
+    metadata:
+      labels:
+        app: nginx
+    spec:
+      containers:
+      - name: nginx
+        image: nginx:alpine
+        ports:
+        - containerPort: 80

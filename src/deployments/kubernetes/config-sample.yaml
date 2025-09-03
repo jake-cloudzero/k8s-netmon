@@ -1,0 +1,95 @@
+apiVersion: netmon.io/v1
+kind: NetworkClassification
+metadata:
+  name: production-network
+spec:
+  # Define internal networks (pods, services, nodes)
+  internalNetworks:
+    - name: pod-network
+      cidrs:
+        - "10.244.0.0/16"    # Common for Flannel
+        - "10.0.0.0/8"       # Common for Calico
+        - "192.168.0.0/16"   # Common for Weave
+    - name: service-network
+      cidrs:
+        - "10.96.0.0/12"     # Default Kubernetes service CIDR
+    - name: node-network
+      cidrs:
+        - "172.31.0.0/16"    # AWS VPC default
+        - "10.240.0.0/16"    # GKE default
+        - "10.0.0.0/16"      # Azure default
+
+  # Define external services for classification
+  externalServices:
+    # DNS Services
+    - name: google-dns
+      ips:
+        - "8.8.8.8"
+        - "8.8.4.4"
+      type: dns
+    - name: cloudflare-dns
+      ips:
+        - "1.1.1.1"
+        - "1.0.0.1"
+      type: dns
+    
+    # Cloud Provider Services
+    - name: aws-services
+      cidrs:
+        - "52.0.0.0/8"
+        - "54.0.0.0/8"
+      type: cloud-provider
+    - name: gcp-services
+      cidrs:
+        - "35.0.0.0/8"
+        - "34.0.0.0/8"
+      type: cloud-provider
+    - name: azure-services
+      cidrs:
+        - "13.0.0.0/8"
+        - "40.0.0.0/8"
+      type: cloud-provider
+    
+    # Common External APIs
+    - name: github
+      cidrs:
+        - "140.82.112.0/20"
+        - "192.30.252.0/22"
+      type: external-api
+    - name: docker-hub
+      cidrs:
+        - "34.232.0.0/16"
+        - "52.0.0.0/8"
+      type: container-registry
+
+  # Traffic monitoring policies
+  trafficPolicies:
+    - name: monitor-all-egress
+      direction: egress
+      action: monitor
+      destinations:
+        - external
+      protocols:
+        - TCP
+        - UDP
+    
+    - name: monitor-internal-traffic
+      direction: both
+      action: monitor
+      destinations:
+        - internal
+      protocols:
+        - TCP
+        - UDP
+        - ICMP
+
+  # Collection configuration
+  collection:
+    # Size of the event buffer (per CPU)
+    eventBufferSize: 10000
+    
+    # Number of events to process in a batch
+    batchSize: 100
+    
+    # Interval in seconds to flush pending events
+    flushInterval: 1

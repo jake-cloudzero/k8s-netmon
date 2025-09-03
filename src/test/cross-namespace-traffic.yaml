@@ -1,0 +1,82 @@
+---
+# Cross-namespace traffic generator
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: cross-namespace-traffic
+  namespace: default
+spec:
+  parallelism: 2
+  completions: 2
+  template:
+    spec:
+      containers:
+      - name: traffic-gen
+        image: curlimages/curl:8.1.2
+        command: ["/bin/sh"]
+        args:
+        - -c
+        - |
+          echo "Generating cross-namespace traffic..."
+          for i in $(seq 1 100); do
+            # Call services in netmon-comprehensive-test namespace
+            curl -s http://api-gateway.netmon-comprehensive-test.svc.cluster.local || true
+            curl -s http://user-service.netmon-comprehensive-test.svc.cluster.local/users || true
+            curl -s http://product-service.netmon-comprehensive-test.svc.cluster.local/products || true
+            
+            # Call services in netmon-test namespace
+            curl -s http://echo-server.netmon-test.svc.cluster.local || true
+            
+            # Call kube-system services
+            curl -k -s https://kubernetes.default.svc.cluster.local/api/v1/namespaces || true
+            
+            # External health checks
+            curl -s https://status.github.com/api/status.json || true
+            curl -s https://status.aws.amazon.com/ || true
+            
+            sleep 1
+          done
+      restartPolicy: OnFailure
+---
+# Continuous load generator for stress testing
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: load-generator-continuous
+  namespace: netmon-comprehensive-test
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: load-generator
+  template:
+    metadata:
+      labels:
+        app: load-generator
+    spec:
+      containers:
+      - name: load-gen
+        image: curlimages/curl:8.1.2
+        command: ["/bin/sh"]
+        args:
+        - -c
+        - |
+          while true; do
+            # High-frequency internal calls
+            for i in $(seq 1 10); do
+              curl -s http://api-gateway/api/v1/health &
+              curl -s http://user-service/users/$((RANDOM % 1000)) &
+              curl -s http://product-service/products/$((RANDOM % 1000)) &
+              curl -s http://order-service/orders/$((RANDOM % 1000)) &
+            done
+            
+            # Batch external API calls
+            curl -s https://api.ipify.org?format=json &
+            curl -s https://httpbin.org/uuid &
+            curl -s https://jsonplaceholder.typicode.com/posts &
+            curl -s https://api.chucknorris.io/jokes/random &
+            curl -s https://api.publicapis.org/entries &
+            
+            wait
+            sleep 0.5
+          done

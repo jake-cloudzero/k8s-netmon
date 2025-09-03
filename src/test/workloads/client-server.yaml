@@ -1,0 +1,104 @@
+---
+# Test namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: netmon-test
+---
+# Server deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: echo-server
+  namespace: netmon-test
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: echo-server
+  template:
+    metadata:
+      labels:
+        app: echo-server
+    spec:
+      containers:
+      - name: server
+        image: hashicorp/http-echo:0.2.3
+        args:
+        - "-text=Hello from echo server"
+        - "-listen=:8080"
+        ports:
+        - containerPort: 8080
+          name: http
+---
+# Server service
+apiVersion: v1
+kind: Service
+metadata:
+  name: echo-server
+  namespace: netmon-test
+spec:
+  selector:
+    app: echo-server
+  ports:
+  - port: 80
+    targetPort: 8080
+    protocol: TCP
+  type: ClusterIP
+---
+# Client deployment that generates traffic
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: client
+  namespace: netmon-test
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: client
+  template:
+    metadata:
+      labels:
+        app: client
+    spec:
+      containers:
+      - name: client
+        image: curlimages/curl:8.1.2
+        command: ["/bin/sh"]
+        args:
+        - -c
+        - |
+          while true; do
+            # Internal traffic
+            curl -s http://echo-server.netmon-test.svc.cluster.local > /dev/null
+            
+            # External traffic
+            curl -s https://httpbin.org/delay/1 > /dev/null
+            
+            # DNS queries
+            nslookup google.com > /dev/null
+            
+            sleep 5
+          done
+---
+# Load generator for stress testing
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: load-generator
+  namespace: netmon-test
+spec:
+  template:
+    spec:
+      containers:
+      - name: load-gen
+        image: williamyeh/wrk:4.0.2
+        command: ["wrk"]
+        args:
+        - "-t4"
+        - "-c100"
+        - "-d300s"
+        - "--latency"
+        - "http://echo-server.netmon-test.svc.cluster.local"
+      restartPolicy: Never

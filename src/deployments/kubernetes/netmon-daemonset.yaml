@@ -1,0 +1,235 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: netmon-system
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: netmon
+  namespace: netmon-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: netmon
+rules:
+# Read pods for metadata enrichment
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["get", "list", "watch"]
+# Read services for metadata enrichment
+- apiGroups: [""]
+  resources: ["services", "endpoints"]
+  verbs: ["get", "list", "watch"]
+# Read nodes for node information
+- apiGroups: [""]
+  resources: ["nodes"]
+  verbs: ["get", "list"]
+# Read network policies for context (optional)
+- apiGroups: ["networking.k8s.io"]
+  resources: ["networkpolicies"]
+  verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: netmon
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: netmon
+subjects:
+- kind: ServiceAccount
+  name: netmon
+  namespace: netmon-system
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: netmon-config
+  namespace: netmon-system
+data:
+  config.yaml: |
+    apiVersion: netmon.io/v1
+    kind: NetworkClassification
+    metadata:
+      name: kubernetes-network
+    spec:
+      internalNetworks:
+        - name: pod-network
+          cidrs:
+            - "10.244.0.0/16"
+        - name: service-network
+          cidrs:
+            - "10.96.0.0/12"
+        - name: node-network
+          cidrs:
+            - "172.31.0.0/16"
+      
+      externalServices:
+        - name: google-dns
+          ips:
+            - "8.8.8.8"
+            - "8.8.4.4"
+          type: dns
+        - name: aws-services
+          cidrs:
+            - "52.0.0.0/8"
+          type: cloud-provider
+      
+      collection:
+        eventBufferSize: 10000
+        batchSize: 100
+        flushInterval: 1
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: netmon
+  namespace: netmon-system
+  labels:
+    app: netmon
+spec:
+  selector:
+    matchLabels:
+      app: netmon
+  template:
+    metadata:
+      labels:
+        app: netmon
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: netmon
+      hostNetwork: true
+      hostPID: true
+      dnsPolicy: ClusterFirstWithHostNet
+      tolerations:
+      # Deploy on all nodes including masters
+      - operator: Exists
+        effect: NoSchedule
+      - operator: Exists
+        effect: NoExecute
+      containers:
+      - name: netmon
+        image: netmon/ebpf-netmon:latest
+        imagePullPolicy: Always
+        command:
+        - /usr/local/bin/netmon
+        args:
+        - --config=/etc/netmon/config.yaml
+        - --log-level=info
+        - --metrics-port=9090
+        env:
+        - name: NODE_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: spec.nodeName
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: POD_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        ports:
+        - name: metrics
+          containerPort: 9090
+          protocol: TCP
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        securityContext:
+          privileged: true
+          capabilities:
+            add:
+            - NET_ADMIN
+            - SYS_ADMIN
+            - SYS_RESOURCE
+            - CAP_BPF
+            - CAP_PERFMON
+        volumeMounts:
+        - name: config
+          mountPath: /etc/netmon
+          readOnly: true
+        - name: sys
+          mountPath: /sys
+          readOnly: true
+        - name: proc
+          mountPath: /host/proc
+          readOnly: true
+        - name: bpf
+          mountPath: /sys/fs/bpf
+          mountPropagation: HostToContainer
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: metrics
+          initialDelaySeconds: 30
+          periodSeconds: 30
+          timeoutSeconds: 5
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: metrics
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 5
+      volumes:
+      - name: config
+        configMap:
+          name: netmon-config
+      - name: sys
+        hostPath:
+          path: /sys
+          type: Directory
+      - name: proc
+        hostPath:
+          path: /proc
+          type: Directory
+      - name: bpf
+        hostPath:
+          path: /sys/fs/bpf
+          type: DirectoryOrCreate
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: netmon-metrics
+  namespace: netmon-system
+  labels:
+    app: netmon
+spec:
+  type: ClusterIP
+  ports:
+  - name: metrics
+    port: 9090
+    targetPort: metrics
+    protocol: TCP
+  selector:
+    app: netmon
+---
+# ServiceMonitor for Prometheus Operator (optional)
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: netmon
+  namespace: netmon-system
+  labels:
+    app: netmon
+spec:
+  selector:
+    matchLabels:
+      app: netmon
+  endpoints:
+  - port: metrics
+    interval: 30s
+    path: /metrics

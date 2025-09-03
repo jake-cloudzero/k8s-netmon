@@ -1,0 +1,44 @@
+apiVersion: netmon.io/v1
+kind: NetworkClassification
+metadata:
+  name: default
+spec:
+  internalNetworks:
+    - name: kubernetes-pods
+      cidrs:
+        - "10.244.0.0/16"  # Default KIND pod network
+        - "10.96.0.0/12"   # Default K8s service network
+    - name: docker-internal
+      cidrs:
+        - "172.17.0.0/16"  # Docker bridge
+        - "172.18.0.0/16"  # Docker custom networks
+    - name: private-networks
+      cidrs:
+        - "10.0.0.0/8"
+        - "172.16.0.0/12"
+        - "192.168.0.0/16"
+  externalServices:
+    - name: google-dns
+      ips:
+        - "8.8.8.8"
+        - "8.8.4.4"
+      type: dns
+    - name: cloudflare-dns
+      ips:
+        - "1.1.1.1"
+        - "1.0.0.1"
+      type: dns
+    - name: aws
+      cidrs:
+        - "52.0.0.0/8"
+        - "54.0.0.0/8"
+      type: cloud-provider
+    - name: gcp
+      cidrs:
+        - "35.0.0.0/8"
+        - "34.0.0.0/8"
+      type: cloud-provider
+  collection:
+    eventBufferSize: 10000
+    batchSize: 100
+    flushInterval: 1
